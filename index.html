@@ -2414,7 +2414,11 @@ drawArrows();if(view3d&&v3Ready)V3API.sync();
 }
 function status(msg,kind=''){state.attemptWait=null;const el=$('status');el.textContent=msg;el.className='task-status '+kind}
 function statusWait(msg,kind=''){status(msg,kind);state.attemptWait=state.opId}
-function loadTask(task,filter){askClose(false);playAbandon();state.play=null;state.task=task;state.baseFen=task.fen;state.tree=null;state.game=new Chess(task.fen);state.solution=task.moves||[];state.solutionIndex=0;state.selected=null;state.history=[];state.hintUsed=false;state.taskDone=false;state.flipped=state.game.turn()==='b';state.failed=false;state.counted=false;state.opId=accNewOp();state.t0=Date.now();state.reported=false;state.attemptWait=null;state.failNote='';state.freeMode=false;state.arrows=null;$('promo').hidden=true;
+function leaveTask(next){const t=state.task;
+if(!t||!t.rating||t.replay||t.daily||state.taskDone||state.counted||state.failed||state.reported)return;
+if(next&&next.id===t.id&&!next.replay)return; /* «Сбросить» — та же попытка */
+accCtx[state.opId]='skip';accReport()}
+function loadTask(task,filter){leaveTask(task);askClose(false);playAbandon();state.play=null;state.task=task;state.baseFen=task.fen;state.tree=null;state.game=new Chess(task.fen);state.solution=task.moves||[];state.solutionIndex=0;state.selected=null;state.history=[];state.hintUsed=false;state.taskDone=false;state.flipped=state.game.turn()==='b';state.failed=false;state.counted=false;state.opId=accNewOp();state.t0=Date.now();state.reported=false;state.attemptWait=null;state.failNote='';state.freeMode=false;state.arrows=null;$('promo').hidden=true;
 $('taskTitle').textContent=task.title||'Шахматная задача';$('difficulty').textContent=task.rating?('РЕЙТИНГ '+task.rating):'ТРЕНИРОВКА';$('metaDifficulty').textContent=task.rating||'—';$('metaTheme').textContent=(task.themes||[]).slice(0,2).join(', ')||'Тактика';$('metaProgress').textContent='0 / '+Math.max(1,Math.ceil(state.solution.length/2));$('steps').innerHTML=Array.from({length:Math.min(8,Math.max(4,state.solution.length))},()=>'<i></i>').join('');status((state.flash?state.flash+' · ':'')+'Твой ход. Найди лучший ход в позиции.');state.flash='';renderBoard();setPage('train')}
 function squareClick(sq){if(!state.game||!$('promo').hidden)return;if(state.play&&state.play.on&&!state.play.analysis&&(state.play.busy||state.play.over||state.game.turn()!==state.play.me))return;const p=state.game.get(sq);
 if(state.selected&&state.selected!==sq){const ms=state.game.moves({square:state.selected,verbose:true}).filter(x=>x.to===sq);
@@ -2578,8 +2582,9 @@ if(sfS.running){stopAnalysis();return}
 if(anPending)return;
 if(!state.game)return;if(state.game.isGameOver()){status('Позиция уже закончена.');return}
 const btn=$('analysisBtn');btn.textContent='■ Стоп';status(sfW?'🤔 Думаю…':'🤔 Просыпаюсь, качаю движок…');
+const tk=state.task,op=state.opId,pl=state.play;
 let w;anPending=true;try{w=await sfInit();await sfIdle(w);anPending=false}catch(e){anPending=false;sfW=null;btn.textContent='Анализ Stockfish';status('Stockfish не заработал: '+(e&&e.message||e),'bad');return}
-if(!state.game||state.game.isGameOver()){btn.textContent='Анализ Stockfish';return}
+if(!state.game||state.game.isGameOver()||state.task!==tk||state.opId!==op||state.play!==pl){btn.textContent='Анализ Stockfish';return}
 if(state.task&&!state.taskDone){state.hintUsed=true;if(!state.freeMode){state.freeMode=true;
 if(state.task.rating&&!state.counted&&!state.failed&&!state.task.replay&&!state.task.daily&&ACC.token){state.failed=true;accCtx[state.opId]='analysis';accReport()}
 }}
@@ -2616,7 +2621,7 @@ function openPlay(){renderPlayCfg();$('playModal').hidden=false}
 function closePlay(){$('playModal').hidden=true}
 async function waitIdle(){for(let i=0;i<60&&sfS.running;i++){stopAnalysis();await new Promise(r=>setTimeout(r,50))}}
 function playStart(){askClose(false);playAbandon();const level=+playCfg.level,me=playCfg.color==='r'?(Math.random()<.5?'w':'b'):playCfg.color;
-stopAnalysis();const P={on:true,me,level,busy:false,over:false,rated:false,done:true};state.play=P;
+stopAnalysis();leaveTask();const P={on:true,me,level,busy:false,over:false,rated:false,done:true};state.play=P;
 state.task=null;state.taskDone=false;state.game=new Chess();state.baseFen=state.game.fen();state.tree=null;state.history=[];state.selected=null;state.arrows=null;state.flipped=me==='b';$('promo').hidden=true;
 $('taskTitle').textContent='Игра с ПК';$('difficulty').textContent='УРОВЕНЬ '+level;$('metaDifficulty').textContent=level+' / 20';$('metaTheme').textContent='Игра с ПК';$('metaProgress').textContent='—';$('steps').innerHTML='';
 renderBoard();setPage('train');updateSaveBtn();
@@ -2629,7 +2634,7 @@ if(g.isGameOver()){P.over=true;P.busy=false;let t,sc=0.5;if(g.isCheckmate()){sc=
 status(t+'\nНажми «Сбросить» для новой партии.',sc===1?'good':sc===0?'bad':'');return}
 if(g.turn()!==P.me){status('ПК думает…');engineMove()}else status('Твой ход.'+(g.isCheck()?' Шах!':''))}
 async function engineMove(){const P=state.play;if(!P||!P.on||P.over)return;P.busy=true;
-let w;try{await waitIdle();w=await sfInit();await sfIdle(w)}catch(e){P.busy=false;status('Stockfish не заработал: '+(e&&e.message||e),'bad');return}
+let w;try{await waitIdle();w=await sfInit();await sfIdle(w)}catch(e){sfW=null;P.busy=false;status('Stockfish не заработал: '+(e&&e.message||e),'bad');return}
 if(state.play!==P){return}
 const fen=state.game.fen(),lvl=P.level,weak=lvl<=12,LN=[];
 const h=e=>{const l=typeof e.data==='string'?e.data:'';
@@ -2706,7 +2711,7 @@ function accNetFail(item){state.stale=true;renderStats();
   state.netFail=true}
 function accUserMoves(){return state.history.filter(m=>!m._auto&&!m._free).map(m=>m.from+m.to+(m.promotion||''))}
 function accReport(wrong){const t=state.task;
-  if(!ACC.token||state.reported||!t||t.replay||t.daily||!t.rating||state.filter==='daily')return false;
+  if(!ACC.token||state.reported||!t||t.replay||t.daily||!t.rating)return false;
   state.reported=true;const mv=accUserMoves();if(wrong)mv.push(wrong);
   ACCQ.push({op_id:state.opId,puzzle_id:t.id,moves:mv.slice(0,40),time_ms:Math.min(3600000,Date.now()-state.t0),hint:!!state.hintUsed});
   accSaveQ();accFlush();return true}
