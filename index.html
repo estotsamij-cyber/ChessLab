@@ -181,6 +181,7 @@ html,body{overflow-x:clip!important}
 @media (min-width:901px){
 #train .rightpanel .tool-stack{grid-template-columns:minmax(0,1fr)}
 }
+@media (orientation:landscape) and (max-height:600px){#train .board-shell.shell3d:not(.v3fs){width:min(calc((100dvh - 30px)*1.3),56vw)}.shell3d:not(.v3fs) .v3host{aspect-ratio:auto;height:calc(100dvh - 48px)}}
 </style>
 </head>
 <body>
@@ -2147,7 +2148,8 @@ html,body{overflow-x:clip!important}
       const hf = 2 * Math.atan(Math.tan(vf / 2) * asp);
       const phi = asp > 1.5 ? 0.42 : asp > 1.1 ? 0.52 : 0.62;
       const H = ((10.1 * Math.cos(phi) + 2.0 * Math.sin(phi)) / 2 + 0.5) * 1.14;
-      const R = Math.max(5.95 / Math.tan(hf / 2), H / Math.tan(vf / 2), 11);
+      const short = asp > 1.15 && window.innerHeight < 600 && window.innerWidth > window.innerHeight; // телефон лёжа: камера ближе
+      const R = Math.max(5.95 / Math.tan(hf / 2), H * (short ? 0.89 : 1) / Math.tan(vf / 2), 11);
       const sp = new THREE.Spherical(R, phi, flipped ? Math.PI : 0);
       return { pos: new THREE.Vector3().setFromSpherical(sp).add(new THREE.Vector3(0, 0.2, 0)), target: new THREE.Vector3(0, 0.2, 0) };
     }
